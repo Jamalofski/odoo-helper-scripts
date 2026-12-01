@@ -179,10 +179,39 @@ function install_wkhtmltopdf_download {
     fi
 }
 
+# wkhtmltopdf is archived: its last release (0.12.6.1-3) has packages for
+# bookworm, bullseye and jammy only. On Ubuntu 22.04+ and Debian 12+, PDFKiln,
+# a maintained drop-in that installs /usr/bin/wkhtmltopdf, takes its place,
+# from its signed APT repository, so that apt upgrade keeps it up to date.
+#
+# install_wkhtmltopdf_pdfkiln_supported
+function install_wkhtmltopdf_pdfkiln_supported {
+    local os_id os_version;
+    os_id=$(lsb_release -si);
+    os_version=$(lsb_release -sr);
+    { [ "$os_id" == "Ubuntu" ] && dpkg --compare-versions "$os_version" ge 22.04; } || \
+        { [ "$os_id" == "Debian" ] && dpkg --compare-versions "$os_version" ge 12; };
+}
+
+# install_wkhtmltopdf_pdfkiln
+function install_wkhtmltopdf_pdfkiln {
+    local keyring=/usr/share/keyrings/pdfkiln-archive-keyring.asc;
+    if ! wget -q -T 15 -O - https://apt.pdfkiln.org/pdfkiln-archive-keyring.asc | with_sudo tee "$keyring" > /dev/null; then
+        echoe -e "${REDC}ERROR:${NC} Cannot download the key of the ${BLUEC}PDFKiln${NC} repository!";
+        return 1;
+    fi
+    printf 'Types: deb\nURIs: https://apt.pdfkiln.org\nSuites: stable\nComponents: main\nSigned-By: %s\n' "$keyring" | \
+        with_sudo tee /etc/apt/sources.list.d/pdfkiln.sources > /dev/null;
+    with_sudo apt-get update -qq || true;
+    install_sys_deps_internal pdfkiln;
+}
+
 # install_wkhtmltopdf
 function install_wkhtmltopdf {
     local usage="
     Install wkhtmltopdf. It is required to print PDF reports.
+    On Ubuntu 22.04+ and Debian 12+, installs PDFKiln, a maintained
+    drop-in replacement for the archived wkhtmltopdf, from its APT repository.
 
 
     Usage:
@@ -220,7 +249,14 @@ function install_wkhtmltopdf {
         esac
         shift
     done
-    if ! check_command wkhtmltopdf > /dev/null || [ -n "$force_install" ]; then
+    if { ! check_command wkhtmltopdf > /dev/null || [ -n "$force_install" ]; } && install_wkhtmltopdf_pdfkiln_supported; then
+        echoe -e "${BLUEC}Installing ${YELLOWC}PDFKiln${BLUEC} (wkhtmltopdf)...${NC}";
+        if ! install_wkhtmltopdf_pdfkiln; then
+            echoe -e "${REDC}ERROR:${NC} Error caught while installing ${BLUEC}PDFKiln${NC}.";
+            return 2;
+        fi
+        echoe -e "${GREENC}OK${NC}:${YELLOWC}wkhtmltopdf${NC} (PDFKiln) installed successfully!";
+    elif ! check_command wkhtmltopdf > /dev/null || [ -n "$force_install" ]; then
         # if wkhtmltox is not installed yet
         local wkhtmltox_path=${DOWNLOADS_DIR:-/tmp}/wkhtmltox.deb;
         if [ ! -f "$wkhtmltox_path" ]; then

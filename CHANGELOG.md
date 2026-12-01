@@ -5,6 +5,7 @@
 ### Added
 
 - Support for Odoo 20.0: python version check (3.12-3.14) and build-python guess for 20.0
+- `install wkhtmltopdf` (and `install pre-requirements`) installs [PDFKiln](https://github.com/pdfkiln/pdfkiln) on Ubuntu 22.04+ and Debian 12+, from its APT repository: wkhtmltopdf is archived and has no package for Ubuntu 24.04 or Debian 13
 
 ### Fixed
 
